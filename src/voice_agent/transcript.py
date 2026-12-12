@@ -22,12 +22,15 @@ class TranscriptLogger:
     def write(self, role: str, text: str | None, **extra: object) -> None:
         if not text:
             return
+        self.record(role, text=text, **extra)
+
+    def record(self, role: str, **fields: object) -> None:
+        """Ghi một sự kiện không có lời thoại (vd: số đo latency, cấu hình phiên)."""
         record = {
             "ts": round(time.time(), 3),
             "session": self.session_id,
             "role": role,
-            "text": text,
-            **extra,
+            **fields,
         }
         with self.path.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(record, ensure_ascii=False) + "\n")

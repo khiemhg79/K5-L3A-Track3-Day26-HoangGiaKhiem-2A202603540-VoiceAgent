@@ -1,4 +1,4 @@
-"""CLI: voice-agent {check, ask, eval, run, submission-check}."""
+"""CLI: voice-agent {check, ask, eval, latency, run, submission-check}."""
 
 from __future__ import annotations
 
@@ -11,9 +11,11 @@ import sys
 from .config import PROJECT_ROOT, ConfigError, load_config
 from .evaluation import accuracy, load_cases, run_eval
 from .knowledge import KnowledgeBase
+from .latency import expand_paths, format_report, read_rows, report_from_rows
 from .tools import search_knowledge
 
 EVAL_PATH = PROJECT_ROOT / "eval" / "questions.json"
+LOG_GLOB = PROJECT_ROOT / "logs" / "transcript-*.jsonl"
 
 # Ngưỡng của checklist nộp bài (xem README, mục "Nộp bài").
 MIN_KB_ENTRIES = 15
@@ -117,6 +119,23 @@ def cmd_eval(args: argparse.Namespace) -> int:
     return 0 if acc >= MIN_EVAL_ACCURACY else 1
 
 
+def cmd_latency(args: argparse.Namespace) -> int:
+    """Tổng hợp latency đã ghi trong transcript: từng phiên và toàn bộ."""
+    paths = [p for p in expand_paths(args.paths) if p.is_file()]
+    if not paths:
+        print("Không tìm thấy file transcript nào. Chạy `voice-agent run` và hỏi vài câu trước.")
+        return 1
+    reports = [report_from_rows(read_rows(p), p.name) for p in paths]
+    for report in reports:
+        print(format_report(report))
+    if len(reports) > 1:
+        total = report_from_rows([], f"TỔNG ({len(reports)} phiên)")
+        for report in reports:
+            total.merge(report)
+        print("\n" + format_report(total))
+    return 0 if any(r.count for r in reports) else 1
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     """Chạy Pipecat runner. Runner cần ``bot()`` nằm trong module __main__."""
     try:
@@ -213,6 +232,10 @@ def build_parser() -> argparse.ArgumentParser:
     ev = sub.add_parser("eval", help="Đo retrieval accuracy trên eval/questions.json (offline)")
     ev.add_argument("--path", default=EVAL_PATH)
     ev.set_defaults(func=cmd_eval)
+
+    lat = sub.add_parser("latency", help="Latency TB/p50/p90 từ logs/transcript-*.jsonl")
+    lat.add_argument("paths", nargs="*", default=[str(LOG_GLOB)])
+    lat.set_defaults(func=cmd_latency)
 
     run = sub.add_parser("run", help="Chạy voice agent, mở http://localhost:7860/client")
     run.add_argument("--host", default="localhost")
